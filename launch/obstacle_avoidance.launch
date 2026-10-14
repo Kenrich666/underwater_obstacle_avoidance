@@ -1,0 +1,25 @@
+<launch>
+  <arg name="gui" default="true" />
+  <arg name="paused" default="false" />
+  <arg name="sonar_profile" default="fast" />
+  <arg name="use_ned_frame" default="false" />
+  <arg name="controller_on" default="true" />
+  <arg name="x" default="40" />
+  <arg name="y" default="-10" />
+  <arg name="z" default="-76" />
+  <arg name="yaw" default="3.2" />
+
+  <include file="$(find underwater_obstacle_avoidance)/launch/sim_environment.launch">
+    <arg name="gui" value="$(arg gui)" />
+    <arg name="paused" value="$(arg paused)" />
+    <arg name="sonar_profile" value="$(arg sonar_profile)" />
+    <arg name="use_ned_frame" value="$(arg use_ned_frame)" />
+    <arg name="controller_on" value="$(arg controller_on)" />
+    <arg name="x" value="$(arg x)" />
+    <arg name="y" value="$(arg y)" />
+    <arg name="z" value="$(arg z)" />
+    <arg name="yaw" value="$(arg yaw)" />
+  </include>
+
+  <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch" />
+</launch>

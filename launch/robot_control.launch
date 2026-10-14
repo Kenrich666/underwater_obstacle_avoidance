@@ -1,0 +1,52 @@
+<launch>
+  <arg name="use_ned_frame" default="false" />
+  <arg name="teleop_on" default="false" />
+  <arg name="joy_id" default="0" />
+
+  <!-- Read upstream allocation data. Do not set output_dir or reset_tam,
+       which could write a new TAM into an external package. -->
+  <include file="$(find uuv_thruster_manager)/launch/thruster_manager.launch">
+    <arg name="model_name" value="rexrov2" />
+    <arg name="uuv_name" value="rexrov2" />
+    <arg name="reset_tam" value="false" />
+    <arg name="config_file" value="$(find rexrov2_control)/config/thruster_manager.yaml" />
+    <arg name="tam_file" value="$(find rexrov2_control)/config/TAM.yaml" />
+  </include>
+
+  <group ns="rexrov2">
+    <node pkg="underwater_obstacle_avoidance" type="template_pid_controller.py"
+          name="rov_pid_controller" output="screen">
+      <remap from="odom" to="$(eval 'pose_gt_ned' if arg('use_ned_frame') else 'pose_gt')" />
+      <remap from="trajectory" to="dp_controller/trajectory" />
+      <remap from="input_trajectory" to="dp_controller/input_trajectory" />
+      <remap from="waypoints" to="dp_controller/waypoints" />
+      <remap from="error" to="dp_controller/error" />
+      <remap from="reference" to="dp_controller/reference" />
+      <remap from="thruster_output" to="thruster_manager/input_stamped" />
+      <param name="inertial_frame_id" value="$(eval 'world_ned' if arg('use_ned_frame') else 'world')" />
+      <rosparam>
+        saturation: 2000
+        Kp: [11993.888, 11993.888, 11993.888, 19460.069, 19460.069, 19460.069]
+        Kd: [9077.459, 9077.459, 9077.459, 18880.925, 18880.925, 18880.925]
+        Ki: [321.417, 321.417, 321.417, 2096.951, 2096.951, 2096.951]
+      </rosparam>
+    </node>
+  </group>
+
+  <!-- Own the teleop configuration too: no reliance on patched upstream defaults.
+       cmd_vel_1 preserves the current workspace's intermediate command interface. -->
+  <include if="$(arg teleop_on)" file="$(find uuv_teleop)/launch/uuv_teleop.launch">
+    <arg name="uuv_name" value="rexrov2" />
+    <arg name="joy_id" value="$(arg joy_id)" />
+    <arg name="output_topic" value="cmd_vel_1" />
+    <arg name="message_type" value="twist" />
+    <arg name="axis_yaw" value="0" />
+    <arg name="axis_x" value="4" />
+    <arg name="axis_y" value="3" />
+    <arg name="axis_z" value="1" />
+    <arg name="gain_yaw" value="0.2" />
+    <arg name="gain_x" value="4" />
+    <arg name="gain_y" value="0.5" />
+    <arg name="gain_z" value="0.5" />
+  </include>
+</launch>
