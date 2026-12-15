@@ -61,6 +61,13 @@ def recorded(path):
                 raise ValueError('QUEUE_OVERFLOW at decision %d' % count)
             reason = next((s for s in report['reasons'] if s.startswith('CLOCK_')), None)
             arrivals = [a for a in row['arrivals'] if a.get('source') == 'sonar']
+            # The NPS GPU ray plugin reads the cloud in reversed column order.
+            # Correct only recorded rays after verifying the unmodified v3 report.
+            for entry in arrivals:
+                sonar = entry.get('sonar')
+                if sonar and sonar.get('profile') == PROFILE and not entry.get('errors'):
+                    entry['sonar'] = dict(sonar, directions=[[x, -y, z]
+                                                           for x, y, z in sonar['directions']])
             xy = motion = None
             if report['states']['odom']['state'] == 'VALID' and 'CROSS_SOURCE_SKEW' not in report['reasons']:
                 odom = monitor.latest['odom']

@@ -1,4 +1,4 @@
-# Monitor-only task input. No actuator commands are generated.
+# ENU task input shared by the read-only monitor and opt-in Gazebo navigator.
 std_msgs/Header header
 string goal_id
 float64 x

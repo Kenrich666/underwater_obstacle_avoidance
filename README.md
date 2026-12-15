@@ -4,25 +4,22 @@ ROS Noetic / Gazebo Classic 的水下避障算法开发包。仿真环境包含�
 
 基础 PID 支持垂向速度参考。机器人网格、水动力、推进器和声呐插件由外部依赖提供，场景、障碍物及机器人配置由本包提供。
 
-## 算法开发入口
+## 定深二维自主避障
 
-- `src/`：C++ 算法代码目录；新增节点后在 `CMakeLists.txt` 中添加构建目标和依赖。
-- `scripts/`：Python 算法节点目录；新增可执行节点后在 `CMakeLists.txt` 的 `catkin_install_python` 中登记。
-- `config/`：算法参数目录。
-- `launch/algorithm.launch`：算法节点启动入口，当前为空。
-- `launch/obstacle_avoidance.launch`：仿真环境与算法的组合启动入口。
-- `docs/fixed_depth_2d_implementation_plan.md`：定深二维算法的分阶段实现路线、交付物和验收门槛。
-- `docs/fixed_depth_2d_observability_design.md`：跨输入、地图、规划、执行和任务终态的可观测性设计。
-- `docs/phases/phase_00_input_contract.md`：阶段 0 的输入契约、参数、控制所有权、回放和验收方案。
+已在默认 Gazebo 场景验证从 (40, −10) 到 (−57, −28) 的在线闭环。见[实测航迹、算法假设及复算步骤](docs/phases/phase_05_navigation.md)。
+
+当前工作区已应用声呐补丁。首次导入依赖请先按下方安装步骤应用补丁，再构建。启动自主模式会向仿真中的 /rexrov2/cmd_vel 发送指令，请确保没有其他控制源。
 
 ```bash
-cd ~/uuv
-catkin_make
 source ~/uuv/devel/setup.bash
-roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch
+roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch autonomous:=true
 ```
 
-当前包提供仿真环境和算法开发目录，尚未实现避障算法。组合入口当前仅启动仿真；在 `algorithm.launch` 中加入节点后会一并启动算法。仿真和算法的主要话题接口见下文。
+默认目标可用 `goal_x:=-57 goal_y:=-28` 修改，工作高度默认跟随出生 z，可用 `depth:=-76` 指定。巡航指令上限默认 `cruise:=0.95` m/s。省略 `autonomous:=true` 时仅启动仿真和目标发布。已有独立 ENU 仿真时可单独启动 `algorithm.launch autonomous:=true`。
+
+- [navigate.py](scripts/navigate.py) 负责 ROS 输入、定深、任务状态和速度输出。
+- [navigation.py](src/uoa_core/navigation.py) 负责 NPS 声呐投影、静态栅格、加权 A* 和局部运动检查。
+- `algorithm_phase0.launch` 仍为只读入口。阶段 1–4 的证据地图和多分支轨迹研究保留在离线回放中。
 
 同一 ROS master 下，不要同时启动本包和其他包的默认 RexROV2 仿真环境。
 
@@ -68,6 +65,9 @@ sudo apt install python3-vcstool python3-rosdep python3-catkin-pkg \
 
 # 仅从官方仓库下载固定版本
 vcs import src < src/underwater_obstacle_avoidance/dependencies.repos
+
+# 在新导入的固定版本上执行一次，防止方向数据跨帧累积
+git -C src/nps_uw_multibeam_sonar apply ../underwater_obstacle_avoidance/patches/nps-ray-directions.patch
 
 # 仅首次配置 rosdep 时执行；如果已经初始化则跳过
 sudo rosdep init
@@ -132,14 +132,12 @@ source ~/uuv/devel/setup.bash
 roslaunch underwater_obstacle_avoidance sim_environment.launch
 ```
 
-仿真启动后，在另一个终端加载同一工作区并启动算法。将以下占位名称替换为实际算法包名和启动文件名：
+在已有仿真上运行自主避障时，另开终端加载同一工作区并运行单独的算法入口。不要重复启动组合入口。
 
 ```bash
 source ~/uuv/devel/setup.bash
-roslaunch my_algorithm algorithm.launch
+roslaunch underwater_obstacle_avoidance algorithm.launch autonomous:=true
 ```
-
-算法的总启动文件可 include `$(find underwater_obstacle_avoidance)/launch/sim_environment.launch`，通过一条 `roslaunch` 命令同时启动仿真和算法。
 
 ## 启动参数
 
@@ -194,7 +192,7 @@ GPU ray 垂直扫描范围约 ±2°，水平扫描范围约 ±45°，声呐插�
 | `/rexrov2/sonar_joint_position_controller/command` | `std_msgs/Float64`，声呐俯仰关节指令（弧度） |
 | `/tf`、`/tf_static`、`/clock` | 坐标变换和仿真时间 |
 
-基础 PID 使用完整自由度参考，保留垂向速度分量；速度接口不等同于支持所有六轴任意角速度命令。本模板不包含自动扫描、导航目标或定深桥接。二维算法需要自行实现定深适配，直接向 `/rexrov2/cmd_vel` 连续发布速度。
+基础 PID 使用完整自由度参考，保留垂向速度分量；速度接口不等同于支持所有六轴任意角速度命令。在线导航节点通过高度反馈进行定深，向 `/rexrov2/cmd_vel` 连续发布速度。
 
 所有障碍物均为静态模型，包括名称含 `moving_obs` 的两个实例。
 
@@ -215,9 +213,9 @@ rosnode list
 - NPS 声呐插件找不到：确认 CUDA 可用且声呐包构建成功，并 source 构建后的工作区。
 - 无窗口模式声呐不输出：`gui:=false` 只关闭 Gazebo 客户端，仍需为 gzserver 提供 GPU 渲染环境。
 - 未找到 Python 控制节点：先构建模板并 source 工作区，确认节点具有执行权限。
-- 新算法不保持深度：检查垂向命令；模板没有定深 shim。
+- 新算法不保持深度：检查垂向命令；确认开启了自主模式并检查 depth 参数。
 
-独立官方依赖工作区的完整构建、Gazebo 运动及 CUDA 声呐输出尚未完成运行验证。
+当前工作区已验证构建、Gazebo 运动与 CUDA 声呐输出。新环境需检查插件版本和上述补丁。
 
 许可说明见 `NOTICE.md` 和 `licenses/`。
 

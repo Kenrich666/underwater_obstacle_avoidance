@@ -21,5 +21,16 @@
     <arg name="yaw" value="$(arg yaw)" />
   </include>
 
-  <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch" />
+  <arg name="autonomous" default="false" />
+  <arg name="depth" default="$(arg z)" />
+  <arg name="cruise" default="0.95" />
+  <arg name="goal_x" default="-57" />
+  <arg name="goal_y" default="-28" />
+  <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch">
+    <arg name="autonomous" value="$(eval arg('autonomous') and not arg('use_ned_frame') and arg('controller_on'))" />
+    <arg name="depth" value="$(arg depth)" />
+    <arg name="cruise" value="$(arg cruise)" />
+    <arg name="goal_x" value="$(arg goal_x)" />
+    <arg name="goal_y" value="$(arg goal_y)" />
+  </include>
 </launch>

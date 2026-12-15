@@ -1,0 +1,12 @@
+diff --git a/src/gazebo_multibeam_sonar_ray_based.cpp b/src/gazebo_multibeam_sonar_ray_based.cpp
+index c9366b8..84f9ab0 100644
+--- a/src/gazebo_multibeam_sonar_ray_based.cpp
++++ b/src/gazebo_multibeam_sonar_ray_based.cpp
+@@ -537,6 +537,7 @@ void NpsGazeboRosMultibeamSonarRay::ComputeSonarImage()
+     ping_info_msg_.tx_beamwidths.push_back(static_cast<float>(vFOV));
+   }
+   this->sonar_image_raw_msg_.ping_info = ping_info_msg_;
++  this->sonar_image_raw_msg_.beam_directions.clear();
+   for (size_t beam = 0; beam < nBeams; beam ++)
+   {
+     geometry_msgs::Vector3 beam_direction;

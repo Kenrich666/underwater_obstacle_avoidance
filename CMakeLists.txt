@@ -7,7 +7,7 @@ add_message_files(FILES Phase0Goal.msg)
 generate_messages(DEPENDENCIES std_msgs)
 catkin_package(CATKIN_DEPENDS message_runtime std_msgs)
 
-catkin_install_python(PROGRAMS scripts/template_pid_controller.py
+catkin_install_python(PROGRAMS scripts/template_pid_controller.py scripts/navigate.py
   scripts/phase0_input_monitor.py scripts/phase0_replay.py scripts/phase1_replay.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )

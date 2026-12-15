@@ -1,4 +1,12 @@
 <launch>
+  <arg name="autonomous" default="false" />
+  <arg name="depth" default="-76" />
+  <arg name="cruise" default="0.95" />
+  <node if="$(arg autonomous)" pkg="underwater_obstacle_avoidance" type="navigate.py"
+        name="navigator" output="screen" required="true">
+    <param name="depth" value="$(arg depth)" type="double" />
+    <param name="cruise" value="$(arg cruise)" type="double" />
+  </node>
   <!-- Latched planar mission goal for a running or subsequently attached monitor. -->
   <arg name="goal_x" default="-57" />
   <arg name="goal_y" default="-28" />
