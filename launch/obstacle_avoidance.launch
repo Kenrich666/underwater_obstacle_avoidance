@@ -1,4 +1,5 @@
 <launch>
+  <arg name="scene" default="obstacle_course" />
   <arg name="gui" default="true" />
   <arg name="paused" default="false" />
   <arg name="sonar_profile" default="fast" />
@@ -10,6 +11,7 @@
   <arg name="yaw" default="3.2" />
 
   <include file="$(find underwater_obstacle_avoidance)/launch/sim_environment.launch">
+    <arg name="world_file" value="$(find underwater_obstacle_avoidance)/worlds/$(arg scene).world" />
     <arg name="gui" value="$(arg gui)" />
     <arg name="paused" value="$(arg paused)" />
     <arg name="sonar_profile" value="$(arg sonar_profile)" />
@@ -26,8 +28,8 @@
   <arg name="rviz" default="$(arg autonomous)" />
   <arg name="depth" default="$(arg z)" />
   <arg name="cruise" default="0.95" />
-  <arg name="goal_x" default="-57" />
-  <arg name="goal_y" default="-28" />
+  <arg name="goal_x" default="$(eval -57 if arg('scene') == 'obstacle_course' else 8)" />
+  <arg name="goal_y" default="$(eval -28 if arg('scene') == 'obstacle_course' else -10)" />
   <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch">
     <arg name="planner" value="$(arg planner)" />
     <arg name="rviz" value="$(arg rviz)" />

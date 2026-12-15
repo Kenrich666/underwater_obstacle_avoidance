@@ -76,3 +76,39 @@ python3 -u -c 'import rospy; from std_msgs.msg import String; rospy.init_node("c
 python3 test/evaluate_course.py "$run_dir/report.jsonl"
 PYTHONPATH=src python3 -m unittest discover -s test
 ```
+
+## 多场景测试
+
+2026-12-16，研究版 hierarchical，静态 Gazebo 场景，统一从 (40, -10) 前往 (8, -10)，工作高度 -76 m，巡航上限 0.95 m/s。省略 scene 仍启动原 obstacle_course 及原目标。用下面的命令打开 RViz 观察错位门，可替换 scene。
+
+```bash
+source ~/uuv/devel/setup.bash
+roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch autonomous:=true scene:=funnel
+```
+
+![八个场景的俯视航迹](layouts.png)
+
+每种布局串行运行一次，均报告 ARRIVED。时间从首次 SCAN、TURN 或 TRACK 至到达，包含补扫，限时 110 仿真秒。航程按约 5 Hz 的位置样本累计。最近距离取机体中心至场景碰撞箱水平投影的采样最小距离，未扣除机体尺寸，未监测物理接触。在线控制未读取场景几何。
+
+| scene | 表现 | 耗时 s | 航程 m | 补扫 s | 最近距离 m | 终点误差 m |
+|---|---|---:|---:|---:|---:|---:|
+| open_water | 开阔水域 |58.36|32.26|9.68|—|0.157|
+| single | 单墙北绕 |65.84|36.83|9.56|3.557|0.169|
+| wide | 穿过 8 m 门 |55.60|32.08|7.92|3.986|0.184|
+| gate | 穿过 5 m 门 |56.60|32.19|7.44|2.453|0.166|
+| slalom | 交错墙间转向 |74.24|43.12|8.68|2.854|0.146|
+| pillars | 整组柱阵南绕 |105.96|51.62|12.64|3.976|0.219|
+| funnel | 连过两道错位门 |63.52|35.15|5.40|2.207|0.187|
+| pocket | U 形入口前北绕 |95.60|51.00|10.24|2.951|0.176|
+
+柱阵未验证内部穿行，U 形入口位于 x=32，机体中心在入口附近最小 x=32.29，未验证深入后脱困。另一次并行预跑中 gate 反复转向后从北绕行，110.2 秒时仍距目标 21.78 m。部分并行场景存在频繁 WAIT_SONAR，无法确认门前决策差异的原因。并行预跑含中断记录，保存在 ~/uuv/layouts-261215，未计入上表。串行单次结果不足以估计成功率。
+
+在包根目录执行可复算本机记录，或使用新目录独立重跑。脚本默认在本机 11542 和 11543 端口顺序启动各场景，关闭两种 GUI。复算绘图依赖 matplotlib。
+
+```bash
+source ~/uuv/devel/setup.bash
+python3 test/layouts.py ~/uuv/layouts-261216 /tmp/layouts.png
+out=$(mktemp -d ~/uuv/layouts-XXXXXX)
+python3 test/run_layouts.py "$out"
+python3 test/layouts.py "$out" "$out/layouts.png"
+```
