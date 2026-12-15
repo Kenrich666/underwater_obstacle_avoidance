@@ -1,3 +1,11 @@
 <launch>
-  <!-- Add obstacle avoidance nodes and parameter files here. -->
+  <!-- Latched planar mission goal for a running or subsequently attached monitor. -->
+  <arg name="goal_x" default="-57" />
+  <arg name="goal_y" default="-28" />
+  <arg name="goal_id" default="enu-goal-$(arg goal_x)-$(arg goal_y)" />
+  <node pkg="rostopic" type="rostopic" name="avoidance_test_goal"
+        args="pub --latch /phase0_input_monitor/goal underwater_obstacle_avoidance/Phase0Goal
+              '{header: {frame_id: world, stamp: now}, goal_id: $(arg goal_id),
+                x: $(arg goal_x), y: $(arg goal_y), r_success: 0.6, r_arrival: 1.0,
+                require_heading: false}'" />
 </launch>
