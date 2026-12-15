@@ -1,0 +1,11 @@
+<launch>
+  <!-- Attach read-only to an existing ENU simulation. -->
+  <arg name="duration" default="60" />
+  <arg name="output" default="/tmp/uoa_phase0" />
+  <arg name="config" default="$(find underwater_obstacle_avoidance)/config/fixed_depth_2d_phase0.yaml" />
+  <node pkg="underwater_obstacle_avoidance" type="phase0_input_monitor.py"
+        name="phase0_input_monitor" output="screen"
+        args="--duration $(arg duration) --output $(arg output)">
+    <rosparam command="load" file="$(arg config)" param="config" />
+  </node>
+</launch>

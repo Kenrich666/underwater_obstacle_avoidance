@@ -11,6 +11,9 @@ ROS Noetic / Gazebo Classic 的水下避障算法开发包。仿真环境包含�
 - `config/`：算法参数目录。
 - `launch/algorithm.launch`：算法节点启动入口，当前为空。
 - `launch/obstacle_avoidance.launch`：仿真环境与算法的组合启动入口。
+- `docs/fixed_depth_2d_implementation_plan.md`：定深二维算法的分阶段实现路线、交付物和验收门槛。
+- `docs/fixed_depth_2d_observability_design.md`：跨输入、地图、规划、执行和任务终态的可观测性设计。
+- `docs/phases/phase_00_input_contract.md`：阶段 0 的输入契约、参数、控制所有权、回放和验收方案。
 
 ```bash
 cd ~/uuv
@@ -217,3 +220,13 @@ rosnode list
 独立官方依赖工作区的完整构建、Gazebo 运动及 CUDA 声呐输出尚未完成运行验证。
 
 许可说明见 `NOTICE.md` 和 `licenses/`。
+
+## 阶段 0 只读输入监视
+
+文件维护约定：保留当前运行依赖、回归测试、阶段方案及验收依据；删除无调用且已被替代的实现，不为每次调试新增一份文档。阶段方案随实现更新，实验结论归入对应验收记录。`scripts/phase0_replay.py` 是监视记录的回放入口。`src/uoa_core/legacy_runtime.py` 仍用于历史记录回放及当前声呐解码，不能直接删除。
+
+运行记录和临时构建默认保存在仓库外的 `/tmp/uoa_phase0/`。这些文件不会纳入 Git，也不保证长期保存；需复现的验收记录应先归档，再清理已结束实验的目录。不要把 bag、JSONL 采样或构建产物复制进源码目录。
+
+在现有 ENU 仿真运行时执行 `roslaunch underwater_obstacle_avoidance algorithm_phase0.launch duration:=20`。该节点不发布运动命令，记录归一化输入、精确声呐强度、采集时刻 TF 和可重算诊断到 `/tmp/uoa_phase0/run-*/`，不默认录制原始 bag。默认运行 60 wall 秒，仅支持 ENU。新目标消息 `Phase0Goal` 包含显式 ID 和可选朝向，使用前需在工作区执行 `catkin_make` 并重新 `source devel/setup.bash`。
+
+阶段 0 已通过 ENU / 短时只读验收；声呐语义标定、物理运动和持续运行能力仍有独立出口。详见 [详细方案](docs/phases/phase_00_input_contract.md)、[验收记录](docs/phases/phase_00_acceptance.md) 和 [历史实测接口](docs/phases/phase_00_runtime_facts.md)。

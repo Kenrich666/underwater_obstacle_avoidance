@@ -1,0 +1,25 @@
+# ENU input-contract validation only; these limits are diagnostic, not motion bounds.
+map_frame: world
+base_frame: rexrov2/base_link
+sensor_frame: blueview_p900_link
+declared_frame: blueview_p900_forward_sonar_optical_link
+profile: nps-ray-range-major-uint8-v1
+odom_twist_frame: world
+odom_topic: /rexrov2/pose_gt
+sonar_topic: /rexrov2/blueview_p900/sonar_image_raw
+cmd_topic: /rexrov2/cmd_vel
+max_odom_age: 0.2
+max_sonar_age: 0.3
+max_cross_source_skew: 0.2
+decision_period: 0.1
+clock_stall_wall: 2.0
+queue_capacity: 128
+writer_capacity: 32
+# Bound work from the known upstream direction accumulation bug.
+# Exceeding this limit rejects the frame; it does not silently truncate data.
+max_direction_blocks: 512
+max_beams: 512
+max_ranges: 4096
+motion_allowed: false
+physical_status: UNMEASURED
+map_space_id: enu-initial-v1
