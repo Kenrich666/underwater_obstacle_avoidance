@@ -29,3 +29,16 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(summarize(rows[:3], [])[0]["status"], "incomplete")
         rows[2]["time"] = 113
         self.assertEqual(summarize(rows[:3], [])[0]["status"], "timeout")
+
+    def test_endurance(self):
+        from evaluate_endurance import segments
+
+        boxes = list(walls("endurance"))
+        self.assertEqual(len(boxes), 20)
+        for polygon in boxes:
+            self.assertGreater(distances(np.array([[40, -10], [-140, -10]]), polygon).min(), 2.35)
+        # A temporary return across an earlier cut must not duplicate time or distance.
+        x = np.array([40, 12, 13, -22, -50, -85, -110, -140])
+        parts = list(segments(x))
+        self.assertEqual(len(parts), 6)
+        self.assertEqual(sum(len(x[p]) - 1 for p in parts), len(x) - 1)

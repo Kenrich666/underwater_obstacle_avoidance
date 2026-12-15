@@ -112,3 +112,27 @@ out=$(mktemp -d ~/uuv/layouts-XXXXXX)
 python3 test/run_layouts.py "$out"
 python3 test/layouts.py "$out" "$out/layouts.png"
 ```
+
+## 长距离连续避障
+
+`scene:=endurance` 从 (40, -10, -76) 出发，目标 (-140, -10, -76)。全程使用同一目标和滚动地图，无中间航点。初版预跑沿南侧绕开多组障碍后提前结束，最终场景在 18 个障碍物外增加两条边界，水域净宽 26 m。导航节点没有读取场景几何。分段仅供离线统计，按首次向西越过 X = 12、-21、-48、-81、-110 m 的时刻划分。
+
+![连续航迹、分段耗时与最近障碍物距离](endurance.png)
+
+2026-12-16 研究版一次完整仿真从首次水平决策至 ARRIVED 用时 310.44 s，含 13.80 s 补扫。实际航程 199.33 m，终点误差 0.338 m，深度误差 RMS 0.013 m。最近采样中心距离 3.005 m，位于最后一道门附近。该数值按水平投影计算，未扣除机体尺寸。独立记录的 Gazebo 接触消息覆盖 8.288 至 339.606 仿真秒，间隔 0.002 s，没有接触事件。水平导航起止时刻为 28.722 至 339.162 s。单次结果无法估计重复成功率。
+
+从包根目录可运行以下命令。第一条 roslaunch 可观察 RViz，结束该仿真后使用脚本独立录制并绘图。脚本保留原八个短场景的默认批次，长场景需要指定，限时 480 仿真秒。脚本自动记录导航报告，物理接触数据需另行采集。
+
+```bash
+source ~/uuv/devel/setup.bash
+roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch autonomous:=true scene:=endurance
+out=$(mktemp -d ~/uuv/endurance-XXXXXX)
+python3 test/run_layouts.py "$out" --scenes endurance
+python3 test/evaluate_endurance.py "$out/endurance.jsonl" "$out/endurance.png"
+```
+
+本机正式记录在 `~/uuv/endurance-banks-261216/`。若要同时记录接触消息，可在仿真开始后从另一个终端执行以下命令，端口对应脚本默认值。Gazebo 退出后终止记录。
+
+```bash
+GAZEBO_MASTER_URI=http://localhost:11543 gz topic -e /gazebo/endurance/physics/contacts > contacts.txt
+```

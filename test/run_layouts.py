@@ -1,4 +1,4 @@
-"""Run short missions sequentially on private local ROS and Gazebo masters."""
+"""Run missions sequentially on private local ROS and Gazebo masters."""
 import argparse
 import json
 import os
@@ -12,7 +12,10 @@ import time
 from layouts import LIMIT, NAMES
 
 
-def record():
+ENDURANCE_LIMIT = 480
+
+
+def record(limit):
     import rospy
     from std_msgs.msg import String
 
@@ -25,7 +28,7 @@ def record():
         print(message.data, flush=True)
         if start is None and r["mode"] in ("SCAN", "TRACK", "TURN"):
             start = r["time"]
-        if r["mode"] == "ARRIVED" or (start is not None and r["time"] - start >= LIMIT):
+        if r["mode"] == "ARRIVED" or (start is not None and r["time"] - start >= limit):
             rospy.signal_shutdown("done")
 
     rospy.Subscriber("/navigator/report", String, handle)
@@ -39,6 +42,7 @@ def run(directory, scene, port):
                 raise RuntimeError(f"Port {number} already occupied")
     env = dict(os.environ, ROS_MASTER_URI=f"http://localhost:{port}",
                GAZEBO_MASTER_URI=f"http://localhost:{port+1}", OPENBLAS_NUM_THREADS="1")
+    limit = ENDURANCE_LIMIT if scene == 'endurance' else LIMIT
     command = ["roslaunch", "-p", str(port), "underwater_obstacle_avoidance",
                "obstacle_avoidance.launch", "gui:=false", "rviz:=false",
                "autonomous:=true", "planner:=hierarchical", "scene:=" + scene]
@@ -50,8 +54,8 @@ def run(directory, scene, port):
             time.sleep(6)
             if sim.poll() is not None:
                 raise RuntimeError(f"Launch failed for {scene}")
-            subprocess.run([sys.executable, __file__, "--record"], env=env,
-                           stdout=data, stderr=log, timeout=300, check=True)
+            subprocess.run([sys.executable, __file__, "--record", str(limit)], env=env,
+                           stdout=data, stderr=log, timeout=2 * limit + 80, check=True)
         finally:
             if sim.poll() is None:
                 sim.send_signal(signal.SIGINT)
@@ -59,13 +63,13 @@ def run(directory, scene, port):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--record"]:
-        record()
+    if sys.argv[1:2] == ["--record"]:
+        record(int(sys.argv[2]))
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("directory", type=Path)
         parser.add_argument("--port", type=int, default=11542)
-        parser.add_argument("--scenes", nargs="+", choices=list(NAMES), default=list(NAMES))
+        parser.add_argument("--scenes", nargs="+", choices=list(NAMES) + ['endurance'], default=list(NAMES))
         args = parser.parse_args()
         args.directory.mkdir(parents=True, exist_ok=True)
         for name in args.scenes:

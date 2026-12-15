@@ -28,7 +28,7 @@
   <arg name="rviz" default="$(arg autonomous)" />
   <arg name="depth" default="$(arg z)" />
   <arg name="cruise" default="0.95" />
-  <arg name="goal_x" default="$(eval -57 if arg('scene') == 'obstacle_course' else 8)" />
+  <arg name="goal_x" default="$(eval -57 if arg('scene') == 'obstacle_course' else (-140 if arg('scene') == 'endurance' else 8))" />
   <arg name="goal_y" default="$(eval -28 if arg('scene') == 'obstacle_course' else -10)" />
   <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch">
     <arg name="planner" value="$(arg planner)" />

@@ -6,6 +6,8 @@ ROS Noetic / Gazebo Classic 的水下避障算法开发包。仿真环境包含�
 
 ## 定深二维自主避障
 
+使用 `scene:=endurance` 进行 [180 米长距离连续自主避障](docs/phases/phase_05_navigation.md#长距离连续避障)，全程只指定一个终点。
+
 通过 `scene:=funnel` 等参数选择测试场景，见[八种布局的启动方法、航迹与实测结果](docs/phases/phase_05_navigation.md#多场景测试)。
 
 本分支默认采用 `planner:=hierarchical`，保留 `planner:=baseline` 供对照。两者都需要显式设置 `autonomous:=true` 才会启动控制节点。见[研究版实现、对照航迹与复算步骤](docs/phases/phase_05_navigation.md)。
