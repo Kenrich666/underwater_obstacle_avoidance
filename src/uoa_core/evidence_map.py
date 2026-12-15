@@ -7,13 +7,16 @@ import numpy as np
 class EvidenceMap:
     """Use the design's section 13 reference gains and thresholds."""
 
-    def __init__(self, grid, ping_interval, radius):
+    def __init__(self, grid, ping_interval, radius, *, observation_lifetime=None):
         if not (math.isfinite(ping_interval) and ping_interval > 0 and
                 math.isfinite(radius) and radius >= 2 * grid.step):
             raise ValueError('INVALID_MAP_SCALE')
         self.grid = grid
         self.ts = ping_interval
         self.radius = radius
+        self.observation_lifetime = 120*ping_interval if observation_lifetime is None else observation_lifetime
+        if not math.isfinite(self.observation_lifetime) or self.observation_lifetime <= 0:
+            raise ValueError('INVALID_OBSERVATION_LIFETIME')
         shape = (grid.height, grid.width)
         self.s, self.p, self.f, self.o, self.c = np.zeros((5,) + shape)
         self.last_hit = np.full(shape, -np.inf)
@@ -29,8 +32,8 @@ class EvidenceMap:
         prev = time if self.stamp is None else self.stamp
         dt = (time - prev) / self.ts
         unprotected = np.maximum(0., time - np.maximum(prev, self.last_hit + .5*self.ts))
-        return (self.s * np.exp(-unprotected / (60*self.ts)), self.f * math.exp(-dt/120),
-                self.o * math.exp(-dt/120), self.c * math.exp(-dt/10))
+        return (self.s * np.exp(-unprotected / (60*self.ts)), self.f * math.exp(-(time-prev)/self.observation_lifetime),
+                self.o * math.exp(-(time-prev)/self.observation_lifetime), self.c * math.exp(-dt/10))
 
     def update(self, time, evidence, sensor_xy):
         if self.stamp is not None and time <= self.stamp:

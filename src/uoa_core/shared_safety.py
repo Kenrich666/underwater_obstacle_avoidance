@@ -73,7 +73,7 @@ def assess_straight(mapping, now, pose_stamp, xy, heading, speed, model):
         latest = np.where(leave >= travel, stop, latest)
     else:
         latest = np.full(enter.shape, stop)
-    decay = np.exp(-latest/(120*mapping.ts))
+    decay = np.exp(-latest/(mapping.observation_lifetime))
     free = layers['F']*decay
     observed = layers['O']*decay
     hazardous = immediate_hazard(mapping, now, layers)

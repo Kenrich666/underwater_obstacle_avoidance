@@ -13,6 +13,9 @@ from nav_msgs.msg import Odometry, Path
 from std_msgs.msg import String
 from underwater_obstacle_avoidance.msg import Phase0Goal
 from uoa_core.adapters import state_from_message, goal_from_message, vector
+from uoa_core.navigation_view import NavigationView
+from uoa_core.research_map import Survey
+from uoa_core.branch_planner import BranchPlanner
 from uoa_core.contracts import TaskGoal
 from uoa_core.navigation import CourseMap, follow, sonar_hits
 from uoa_core.validation import validate_task_goal
@@ -24,15 +27,21 @@ class Navigator:
         self.cruise = rospy.get_param("~cruise", 0.95)
         if not (-100 < self.depth < 0 and 0 < self.cruise <= 1.0):
             raise ValueError("invalid work depth or cruise speed")
-        self.grid = CourseMap()
+        self.planner = rospy.get_param("~planner", "hierarchical")
+        if self.planner not in ("hierarchical", "baseline"):
+            raise ValueError("Unknown planner")
+        self.research = BranchPlanner() if self.planner == "hierarchical" else None
+        self.grid = Survey(self.depth) if self.research else CourseMap()
         self.goal = self.odom = self.ping = None
         self.last_ping = self.last_plan = -math.inf
         self.sonar_heading = 0.0
         self.path = []
+        self.revision = None
         self.stable = None
         self.tf = tf2_ros.Buffer()
         self.listener = tf2_ros.TransformListener(self.tf)
         self.cmd = rospy.Publisher("/rexrov2/cmd_vel", Twist, queue_size=1)
+        self.view = NavigationView()
         self.plan_pub = rospy.Publisher("~path", Path, queue_size=1)
         self.obstacles = rospy.Publisher("~obstacles", String, queue_size=1, latch=True)
         self.report = rospy.Publisher("~report", String, queue_size=1)
@@ -83,7 +92,7 @@ class Navigator:
     def on_ping(self, msg):
         self.ping = msg
 
-    def update_map(self, now):
+    def update_map(self, now, xy):
         m = self.ping
         if m is None:
             return
@@ -102,14 +111,18 @@ class Navigator:
             q = tf.rotation
             rot = Rotation.from_quat([q.x, q.y, q.z, q.w]).apply(np.eye(3)).T
             angles = np.array([math.atan2(d.y, d.x) for d in m.beam_directions])
-            hits = sonar_hits(
+            ping = (
                 np.frombuffer(m.image.data, np.uint8).reshape(-1, 512),
                 np.asarray(m.ranges),
                 angles,
                 vector(tf.translation),
                 rot,
             )
-            self.grid.observe(hits)
+            if self.research:
+                if not self.grid.observe(stamp, xy, *ping):
+                    return
+            else:
+                self.grid.observe(sonar_hits(*ping))
             self.last_ping = stamp
             self.sonar_heading = math.atan2(rot[1, 0], rot[0, 0])
         except (tf2_ros.TransformException, ValueError) as exc:
@@ -121,8 +134,8 @@ class Navigator:
         cmd.linear.z = float(np.clip(0.85 * (self.depth - z), -0.55, 0.55))
         if abs(self.depth - z) > 0.15 or abs(state["world_linear"][2]) > 0.15:
             return "DEPTH"
-        self.update_map(now)
-        if now - self.last_ping > 0.5:
+        self.update_map(now, xy)
+        if not 0 <= now - self.last_ping <= 0.5:
             return "WAIT_SONAR"
         distance = math.dist(xy, goal.center_xy)
         if distance <= goal.r_success * 0.75:
@@ -138,6 +151,25 @@ class Navigator:
                 self.stable = None
             return "SETTLE"
         self.stable = None
+        if self.research:
+            if now - self.last_plan >= 0.17 or self.grid.accepted != self.revision:
+                self.action = self.research.decide(
+                    self.grid,
+                    now,
+                    xy,
+                    np.array(goal.center_xy),
+                    state["yaw"],
+                    state["horizontal_forward"],
+                    state["world_angular"][2],
+                    self.cruise,
+                )
+                self.revision = self.grid.accepted
+                self.last_plan = now
+                self.path = self.research.path
+                self.publish_plan()
+                self.obstacles.publish(json.dumps(self.grid.coordinates(self.grid.hits).tolist()))
+            cmd.linear.x, cmd.angular.z, mode = self.action
+            return mode
         if now - self.last_plan >= 0.4:
             self.path = self.grid.route(xy, goal.center_xy)
             self.last_plan = now
@@ -168,10 +200,18 @@ class Navigator:
             now = rospy.get_time()
             cmd = Twist()
             goal, odom = self.goal, self.odom
+            if self.research and self.last_ping > now:
+                # Never carry geometry or a cached command across a world reset.
+                self.grid = Survey(self.depth)
+                self.research = BranchPlanner()
+                self.last_ping = self.last_plan = -math.inf
+                self.stable = None
             if previous != goal:
                 self.stable = None
                 self.last_plan = -math.inf
                 previous = goal
+                if self.research:
+                    self.research = BranchPlanner()
             if not goal:
                 mode = "IDLE"
             elif not self.cmd.get_num_connections():
@@ -184,12 +224,23 @@ class Navigator:
             end = rospy.get_time()
             if goal != self.goal or (odom and end - odom[0] > 0.2):
                 mode, cmd = "RETRY", Twist()
-            elif mode in ("TRACK", "TURN") and end - self.last_ping > 0.5:
+            elif mode in ("TRACK", "TURN", "SCAN") and end - self.last_ping > 0.5:
                 cmd.linear.x = cmd.angular.z = 0.0
                 mode = "WAIT_SONAR"
+            if mode in (
+                "RETRY",
+                "DEPTH",
+                "WAIT_ODOM",
+                "WAIT_SONAR",
+                "WAIT_PID",
+                "IDLE",
+                "SETTLE",
+                "ARRIVED",
+            ):
+                self.last_plan = -math.inf
             if mode not in ("SETTLE", "ARRIVED"):
                 self.stable = None
-            if mode not in ("TRACK", "TURN", "DEPTH") and abs(cmd.linear.z) < 0.08:
+            if mode not in ("TRACK", "TURN", "SCAN", "DEPTH") and abs(cmd.linear.z) < 0.08:
                 cmd.linear.z = 0.0
             self.cmd.publish(cmd)
             if odom and now - last_report >= 0.2:
@@ -197,6 +248,8 @@ class Navigator:
                 row = dict(
                     time=now,
                     mode=mode,
+                    planner=self.planner,
+                    decision=self.research.report if self.research else None,
                     position=s["position"],
                     yaw=s["yaw"],
                     velocity=s["world_linear"],
@@ -209,6 +262,10 @@ class Navigator:
                     goal=goal.goal_id if goal else None,
                 )
                 self.report.publish(json.dumps(row))
+                try:
+                    self.view.publish(row, self.grid, self.research, self.path)
+                except Exception as error:
+                    rospy.logwarn_throttle(5, "Navigation display: %s" % error)
                 rospy.loginfo(
                     "%.2f %s xyz %.2f %.2f %.2f yaw %.2f cmd %.2f %.2f cells %d",
                     now,

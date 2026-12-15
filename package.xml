@@ -34,6 +34,8 @@
   <exec_depend>python3-scipy</exec_depend>
   <exec_depend>rexrov2_description</exec_depend>
   <exec_depend>rexrov2_control</exec_depend>
+  <exec_depend>rviz</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>nps_uw_multibeam_sonar</exec_depend>
   <exec_depend>uuv_assistants</exec_depend>
   <exec_depend>uuv_gazebo_worlds</exec_depend>

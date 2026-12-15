@@ -53,8 +53,8 @@ class _Checker:
         self.obstacle = layers['P'] >= .7
         self.risk = immediate_hazard(mapping, now, layers)
         with np.errstate(divide='ignore'):
-            self.tf = 120*mapping.ts*np.log(layers['F']/.5)
-            self.to = 120*mapping.ts*np.log(layers['O']/.25)
+            self.tf = mapping.observation_lifetime*np.log(layers['F']/.5)
+            self.to = mapping.observation_lifetime*np.log(layers['O']/.25)
 
     def note_margin(self, margin, t, state):
         if self.witness is None or margin < self.witness['metres']:

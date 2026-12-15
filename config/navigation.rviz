@@ -1,0 +1,113 @@
+Panels:
+  - Class: rviz/Displays
+    Help Height: 70
+    Name: Displays
+    Property Tree Widget:
+      Expanded: ~
+      Splitter Ratio: 0.5
+    Tree Height: 312
+Preferences:
+  PromptSaveOnExit: true
+Toolbars:
+  toolButtonStyle: 2
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Alpha: 0.8199999928474426
+      Class: rviz/Map
+      Color Scheme: map
+      Draw Behind: false
+      Enabled: true
+      Name: Sonar evidence
+      Topic: /navigator/map
+      Unreliable: false
+      Use Timestamp: false
+      Value: true
+    - Alpha: 0.1599999964237213
+      Cell Size: 2
+      Class: rviz/Grid
+      Color: 160; 160; 164
+      Enabled: false
+      Line Style:
+        Line Width: 0.029999999329447746
+        Value: Lines
+      Name: 2 m grid
+      Normal Cell Count: 0
+      Offset:
+        X: 0
+        Y: 0
+        Z: -75.98999786376953
+      Plane: XY
+      Plane Cell Count: 120
+      Reference Frame: world
+      Value: false
+    - Class: rviz/MarkerArray
+      Enabled: true
+      Marker Topic: /navigator/markers
+      Name: Navigation
+      Namespaces:
+        Candidates: true
+        Channel: true
+        Footprint: true
+        Goal: true
+        Heading: true
+        Prediction: true
+        Route: true
+        Scan: true
+        State: true
+        Trail: true
+      Queue Size: 100
+      Value: true
+    - Class: rviz/Image
+      Enabled: true
+      Image Topic: /rexrov2/blueview_p900/sonar_image
+      Max Value: 1
+      Median window: 5
+      Min Value: 0
+      Name: SonarImage
+      Normalize Range: true
+      Queue Size: 2
+      Transport Hint: raw
+      Unreliable: false
+      Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 20; 29; 43
+    Default Light: true
+    Fixed Frame: world
+    Frame Rate: 25
+  Name: root
+  Tools:
+    - Class: rviz/Interact
+      Hide Inactive Objects: true
+    - Class: rviz/MoveCamera
+  Value: true
+  Views:
+    Current:
+      Angle: 0
+      Class: rviz/TopDownOrtho
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Scale: 22
+      Target Frame: navigation_center
+      X: 0
+      Y: 0
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1034
+  Hide Left Dock: false
+  Hide Right Dock: false
+  QMainWindow State: 000000ff00000000fd0000000100000000000001f7000003b0fc0200000002fb000000100044006900730070006c006100790073010000003d000001bb000000c900fffffffb000000140053006f006e006100720049006d00610067006501000001fe000001ef0000001600ffffff00000497000003b000000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  SonarImage:
+    collapsed: false
+  Width: 1684
+  X: 172
+  Y: 127

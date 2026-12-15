@@ -64,6 +64,20 @@ def evaluate(rows):
             name,
         )
     )
+    # Include startup scans when comparing planners with different initialization.
+    start = next(i for i, r in enumerate(rows) if r["mode"] in ("SCAN", "TRACK", "TURN"))
+    mission = rows[start : last + 1]
+    scan_time = sum(
+        b["time"] - a["time"] for a, b in zip(mission, mission[1:]) if a["mode"] == "SCAN"
+    )
+    tracked = [r.get("decision") or {} for r in mission if r["mode"] == "TRACK"]
+    multiple = sum(len(d.get("branches", [])) > 1 for d in tracked)
+    secondary = sum((d.get("selected") or 0) > 0 for d in tracked)
+    print(
+        "Including initial scan %.2f s, scanning %.2f s, "
+        "TRACK reports %d, multiple branches %d, secondary selected %d"
+        % (mission[-1]["time"] - mission[0]["time"], scan_time, len(tracked), multiple, secondary)
+    )
     return segment
 
 

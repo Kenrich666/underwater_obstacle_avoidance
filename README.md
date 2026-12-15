@@ -6,20 +6,29 @@ ROS Noetic / Gazebo Classic 的水下避障算法开发包。仿真环境包含�
 
 ## 定深二维自主避障
 
-已在默认 Gazebo 场景验证从 (40, −10) 到 (−57, −28) 的在线闭环。见[实测航迹、算法假设及复算步骤](docs/phases/phase_05_navigation.md)。
+本分支默认采用 `planner:=hierarchical`，保留 `planner:=baseline` 供对照。两者都需要显式设置 `autonomous:=true` 才会启动控制节点。见[研究版实现、对照航迹与复算步骤](docs/phases/phase_05_navigation.md)。
+
+研究版只用于当前静态仿真。首次建图假定机体中心周围约 2.35 m 已知无障碍，对正常返回的 NPS 图像允许有限范围的无回波自由推断。更换场景和传感器前请核实这些条件。
 
 当前工作区已应用声呐补丁。首次导入依赖请先按下方安装步骤应用补丁，再构建。启动自主模式会向仿真中的 /rexrov2/cmd_vel 发送指令，请确保没有其他控制源。
 
 ```bash
 source ~/uuv/devel/setup.bash
-roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch autonomous:=true
+roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch autonomous:=true planner:=hierarchical
 ```
+
+自主模式默认打开 [RViz](config/navigation.rviz)，俯视图跟随 ROV，北向朝上。用 `gui:=false` 可单独关闭 Gazebo 窗口，用 `rviz:=false` 关闭 RViz。启动时先定深，进入 SCAN 后可看到声呐观测展开。
+
+- `/navigator/map` 显示局部地图。研究版中灰绿为未知或证据不足，浅灰为满足自由观测条件的栅格，黑色为危险栅格。基准版仅标出命中点。
+- `/navigator/markers` 中蓝色表示航向、历史航迹和研究版机体包络，橙色圆圈表示目标。绿色为选中路线，可能延伸至未知区。研究版用青色圆盘抽样显示可执行通道，粉色为短时预测，橙线为其他分支，橙色箭头为补扫方向。滚轮缩小可查看远处目标。
 
 默认目标可用 `goal_x:=-57 goal_y:=-28` 修改，工作高度默认跟随出生 z，可用 `depth:=-76` 指定。巡航指令上限默认 `cruise:=0.95` m/s。省略 `autonomous:=true` 时仅启动仿真和目标发布。已有独立 ENU 仿真时可单独启动 `algorithm.launch autonomous:=true`。
 
 - [navigate.py](scripts/navigate.py) 负责 ROS 输入、定深、任务状态和速度输出。
-- [navigation.py](src/uoa_core/navigation.py) 负责 NPS 声呐投影、静态栅格、加权 A* 和局部运动检查。
-- `algorithm_phase0.launch` 仍为只读入口。阶段 1–4 的证据地图和多分支轨迹研究保留在离线回放中。
+- [research_map.py](src/uoa_core/research_map.py) 将声呐帧转换为滚动证据地图，复用 [EvidenceMap](src/uoa_core/evidence_map.py)。
+- [branch_planner.py](src/uoa_core/branch_planner.py) 根据入口区间、圆盘通道和含停车段的预测轨迹联合选择分支与动作，并在观测不足时补扫。
+- [navigation.py](src/uoa_core/navigation.py) 保留基线静态栅格、加权 A* 和前视跟踪，两种实现共享声呐投影。
+- `algorithm_phase0.launch` 仍为只读入口。阶段 1–4 的离线参考实现和回放仍可独立使用。
 
 同一 ROS master 下，不要同时启动本包和其他包的默认 RexROV2 仿真环境。
 
