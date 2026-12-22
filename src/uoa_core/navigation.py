@@ -11,7 +11,7 @@ def wrap(angle):
     return math.atan2(math.sin(angle), math.cos(angle))
 
 
-def sonar_hits(image, ranges, angles, origin, rotation):
+def sonar_hits(image, ranges, angles, origin, rotation, *, near_peak=False):
     """NPS ray image is range-major. The plugin reverses the GPU ray columns."""
     if (
         len(ranges) < 2
@@ -28,6 +28,17 @@ def sonar_hits(image, ranges, angles, origin, rotation):
     valid = (image >= 35) & (ranges[:, None] >= 0.35)
     columns = np.flatnonzero(valid.any(axis=0))
     r = ranges[valid[:, columns].argmax(axis=0)]
+    if near_peak and len(columns):
+        # In the NPS near field a clipped return can have a wide skirt.
+        # Only replace a broad return with the first saturated sample.
+        # Free rays must still end at the original, earlier threshold.
+        near = (ranges >= 0.35) & (ranges < 1.5)
+        bins = image[near][:, columns]
+        if len(bins):
+            broad = (bins >= 35).sum(axis=0) * np.median(np.diff(ranges)) >= 0.4
+            clipped = bins.max(axis=0) == 255
+            replace = broad & clipped
+            r[replace] = ranges[near][bins[:, replace].argmax(axis=0)]
     a = angles[columns]
     rays = np.column_stack((np.cos(a), -np.sin(a), np.zeros_like(a)))
     return np.asarray(origin)[:2] + (rays @ rotation[:2].T) * r[:, None]

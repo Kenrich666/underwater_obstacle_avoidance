@@ -201,7 +201,8 @@ def scan_view(xy, yaw, path, unknown):
 
 
 class BranchPlanner:
-    def __init__(self, *, max_branches=4, enable_scan=True):
+    def __init__(self, *, max_branches=4, enable_scan=True, recover=False):
+        self.recover = recover
         self.max_branches = max_branches
         self.enable_scan = enable_scan
         self.path = []
@@ -282,7 +283,7 @@ class BranchPlanner:
         if scanning:
             return scanning
         options = []
-        choices = branches(survey, state, xy, np.array(goal))[:self.max_branches]
+        choices = branches(survey, state, xy, np.array(goal))[: self.max_branches]
         for rank, b in enumerate(choices):
             centers, radii, length, limit = channel(survey, b["path"], unsafe)
             self.candidates.append((b["path"], centers, radii))
@@ -318,6 +319,7 @@ class BranchPlanner:
             passed = slack.min(axis=(1, 2)) > 0.045
             detail["passed"] = int(passed.sum())
             if not passed.any():
+                detail["rollout_blocked"] = True
                 continue
             dev = gap.reshape(paths.shape[:-1])[:, 0, 11]
             heading = np.abs(
@@ -346,9 +348,19 @@ class BranchPlanner:
                 item[4] == "TRACK" and self.report["branches"][item[1]]["length"] >= 1.1
                 for item in options
             )
-            if not options or (self.trials < 3 and short and not forward):
+            # A turn to a different branch isn't an executable escape.
+            # Even a long chain of disks can pinch on its flank where
+            # visibility is missing, despite a clear centerline.
+            stalled = (
+                self.recover
+                and primary.get("rollout_blocked")
+                and not any(item[4] == "TRACK" for item in options)
+            )
+            if not options or stalled or (self.trials < 3 and short and not forward):
                 view = scan_view(xy, yaw, choices[0]["path"], unsafe.data[~risks])
                 if view:
+                    if stalled:
+                        self.report["reason"] = "RESCAN_FLANK"
                     if abs(v) > 0.08:
                         return 0.0, 0.0, "BRAKE"
                     self.scan = (*view, now)

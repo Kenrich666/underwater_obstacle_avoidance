@@ -1,4 +1,7 @@
 <launch>
+  <arg name="guard_returns" default="true" />
+  <arg name="near_peak" default="false" />
+  <arg name="recover_branch" default="true" />
   <arg name="clear_after" default="1" />
   <arg name="planner" default="hierarchical" />
   <arg name="autonomous" default="false" />
@@ -7,6 +10,9 @@
   <arg name="cruise" default="0.95" />
   <node if="$(arg autonomous)" pkg="underwater_obstacle_avoidance" type="navigate.py"
         name="navigator" output="screen" required="true">
+    <param name="guard_returns" value="$(arg guard_returns)" type="bool" />
+    <param name="near_peak" value="$(arg near_peak)" type="bool" />
+    <param name="recover_branch" value="$(arg recover_branch)" type="bool" />
     <param name="clear_after" value="$(arg clear_after)" type="int" />
     <param name="planner" value="$(arg planner)" />
     <param name="depth" value="$(arg depth)" type="double" />

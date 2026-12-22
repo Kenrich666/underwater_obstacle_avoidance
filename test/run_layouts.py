@@ -14,7 +14,7 @@ from layouts import LIMIT, NAMES
 
 
 ENDURANCE_LIMIT = 480
-HOLDOUT = ["study_bend", "study_pair"]
+HOLDOUT = ["study_bend", "study_pair", "study_fork", "study_turn"]
 
 
 def record(limit):
@@ -46,7 +46,18 @@ def record(limit):
     rospy.spin()
 
 
-def run(directory, scene, port, planner="hierarchical", bag=False, clear_after=1):
+def run(
+    directory,
+    scene,
+    port,
+    planner="hierarchical",
+    bag=False,
+    clear_after=1,
+    *,
+    guard=False,
+    recover=False,
+    peak=False,
+):
     for number in (port, port + 1):
         for retry in range(11):
             with socket.socket() as sock:
@@ -72,6 +83,9 @@ def run(directory, scene, port, planner="hierarchical", bag=False, clear_after=1
         "rviz:=false",
         "autonomous:=true",
         "planner:=" + planner,
+        "near_peak:=" + str(peak).lower(),
+        "guard_returns:=" + str(guard).lower(),
+        "recover_branch:=" + str(recover).lower(),
         "scene:=" + scene,
     ]
     command.append("clear_after:=" + str(clear_after))
@@ -158,9 +172,24 @@ if __name__ == "__main__":
             "--planner", choices=["hierarchical", "baseline"], default="hierarchical"
         )
         parser.add_argument("--clear-after", choices=[1, 2, 3], type=int, default=1)
+        parser.add_argument("--peak", action="store_true")
+        parser.add_argument("--guard", action="store_true")
+        parser.add_argument("--recover", action="store_true")
         args = parser.parse_args()
-        if args.planner == "baseline" and args.clear_after != 1:
-            parser.error("clear-after applies to the evidence map only")
+        if args.planner == "baseline" and (
+            args.clear_after != 1 or args.guard or args.recover or args.peak
+        ):
+            parser.error("evidence and recovery options require hierarchical")
         args.directory.mkdir(parents=True, exist_ok=True)
         for name in args.scenes:
-            run(args.directory, name, args.port, args.planner, args.bag, args.clear_after)
+            run(
+                args.directory,
+                name,
+                args.port,
+                args.planner,
+                args.bag,
+                args.clear_after,
+                guard=args.guard,
+                recover=args.recover,
+                peak=args.peak,
+            )

@@ -13,7 +13,10 @@ class Survey:
     size = 161
     radius = 1.52
 
-    def __init__(self, depth, *, clear_after=1):
+    def __init__(self, depth, *, clear_after=1, guard_returns=False, near_peak=False):
+        self.near_peak = near_peak
+        self.guard_returns = guard_returns
+        self.guarded = 0
         self.clear_after = clear_after
         self.depth = depth
         self.core = None
@@ -38,8 +41,9 @@ class Survey:
         x, y = center - self.step * self.size / 2
         grid = Grid(x, y, self.step, self.size, self.size, self.depth - 0.8, self.depth + 0.8)
         if self.core is None:
-            self.core = EvidenceMap(grid, 0.19, self.radius, observation_lifetime=180.0,
-                                    clear_after=self.clear_after)
+            self.core = EvidenceMap(
+                grid, 0.19, self.radius, observation_lifetime=180.0, clear_after=self.clear_after
+            )
             # Explicit spawn assumption for the blind ring at the transducer.
             prior = np.hypot(self.axis[:, None], self.axis[None, :]) <= 2.35
             self.core.f[prior] = self.core.o[prior] = 1.0
@@ -73,14 +77,39 @@ class Survey:
         if self.core is not None and self.core.stamp is not None and stamp - self.core.stamp < 0.15:
             return False
         observation = self.project(xy, image, ranges, angles, origin, rot)
-        self.core.update(stamp, observation, origin[:2])
+        self.fuse(stamp, observation, origin[:2])
         self.hits = (self.core.p >= 0.7) | (self.core.s >= 0.4)
         self.accepted += 1
         return True
 
+    def fuse(self, stamp, observation, sensor_xy):
+        """Withhold suspect free evidence, never the current hits.
+
+        A nearly empty ping that would erase multiple recently hit cells
+        is weak counter-evidence. Limit this to ten nominal ping intervals
+        since those hits, so normal empty water and isolated spikes clear.
+        """
+        core = self.core
+        guarded = False
+        if self.guard_returns and np.count_nonzero(observation.hit) < 2:
+            recent = core.last_hit >= stamp - 10 * core.ts
+            contradicted = observation.free & recent & ((core.s >= 0.4) | (core.p >= 0.7))
+            if np.count_nonzero(contradicted) >= 2:
+                observation = FrameEvidence(
+                    observation.hit,
+                    np.zeros_like(observation.free),
+                    observation.bins,
+                    observation.timings_ms,
+                    observation.continuous_hit,
+                )
+                guarded = True
+        core.update(stamp, observation, sensor_xy)
+        self.guarded += int(guarded)
+        return observation
+
     def project(self, xy, image, ranges, angles, origin, rot):
         """Align the window and return the same binary inputs for each fusion rule."""
-        points = sonar_hits(image, ranges, angles, origin, rot)
+        points = sonar_hits(image, ranges, angles, origin, rot, near_peak=self.near_peak)
         if (
             not np.isfinite(origin).all()
             or abs(rot[2, 0]) > 0.15

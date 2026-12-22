@@ -66,6 +66,7 @@ class Counts:
             tp=tp,
             fp=fp,
             unsafe=unsafe,
+            covered=coverage,
             precision=ratio(tp, tp + fp),
             recall=ratio(tp, n),
             f1=ratio(2 * tp, n + tp + fp),
@@ -75,7 +76,31 @@ class Counts:
         )
 
 
-def replay(path, dropout=0):
+def spike(image, ranges, rng):
+    """Insert at most one spurious bin before first-return extraction."""
+    if rng.uniform() < 0.1:
+        image = image.copy()
+        image[np.searchsorted(ranges, rng.uniform(1, 8)), rng.randint(12, 500)] = 255
+    return image
+
+
+def perturb(frames, seed, noise, dropout=0):
+    rng = np.random.RandomState(seed)
+    remaining = 0
+    for t, xyz, image, ranges, angles, origin, rot in frames:
+        if noise == "burst" and not remaining and rng.uniform() < 0.1:
+            remaining = 3
+        if remaining:
+            image = np.zeros_like(image)
+            remaining -= 1
+        elif dropout and rng.uniform() < dropout:
+            image = np.zeros_like(image)
+        elif noise == "spike":
+            image = spike(image, ranges, rng)
+        yield t, xyz, image, ranges, angles, origin, rot
+
+
+def replay(path, dropout=0, *, seed=261222, noise="clean", guard=False, peak=False):
     with np.load(path) as data:
         frames = list(
             zip(*(data[k] for k in ("time", "xyz", "image", "ranges", "angles", "origin", "rot")))
@@ -88,39 +113,75 @@ def replay(path, dropout=0):
         "confirm2": Survey(-76, clear_after=2),
         "confirm3": Survey(-76, clear_after=3),
     }
+    if guard:
+        variants["guard"] = Survey(-76, guard_returns=True)
+        odds["guard_decay"] = Odds(11.4)
+    if peak:
+        variants["peak"] = Survey(-76, guard_returns=True, near_peak=True)
     counters = {k: Counts() for k in ["frame", *odds, *variants]}
-    rng = np.random.RandomState(261222)
-    for t, xyz, image, ranges, angles, origin, rot in frames:
-        if dropout and rng.uniform() < dropout:
-            image = np.zeros_like(image)
+    for t, xyz, image, ranges, angles, origin, rot in perturb(frames, seed, noise, dropout):
         xy = xyz[:2]
         start = time.perf_counter()
         obs = survey.project(xy, image, ranges, angles, origin, rot)
         cost = time.perf_counter() - start
         truth, clear = visible(survey, boxes, origin, rot, angles)
         counters["frame"].add(truth, clear, obs.hit, obs.free, cost)
-        for name, method in odds.items():
-            start = time.perf_counter()
-            hit, free = method.update(t, survey, obs)
-            counters[name].add(truth, clear, hit, free, cost + time.perf_counter() - start)
+        filtered = obs
         for name, variant in variants.items():
-            if variant is not survey:
-                variant.move(xy)
             start = time.perf_counter()
-            variant.core.update(t, obs, origin[:2])
+            if variant.near_peak:
+                observation = variant.project(xy, image, ranges, angles, origin, rot)
+                projection = 0
+            else:
+                if variant is not survey:
+                    variant.move(xy)
+                observation = obs
+                projection = cost
+            used = variant.fuse(t, observation, origin[:2])
+            if name == "guard":
+                filtered = used
             state = variant.core.evaluate(t, xy)
             hit = (state["P"] >= 0.7) | (state["R"] >= 0.55)
             free = ~hit & (state["F"] >= 0.5) & (state["O"] > 0.25)
+            counters[name].add(truth, clear, hit, free, projection + time.perf_counter() - start)
+        for name, method in odds.items():
+            start = time.perf_counter()
+            # Control for the effect of input rejection alone. This version
+            # reuses the guard's decisions, not its map predictions or cost.
+            hit, free = method.update(t, survey, filtered if name == "guard_decay" else obs)
             counters[name].add(truth, clear, hit, free, cost + time.perf_counter() - start)
-    return {k: v.summary() for k, v in counters.items()}
+    scores = {k: v.summary() for k, v in counters.items()}
+    if guard:
+        scores["guard"]["withheld"] = variants["guard"].guarded
+    return scores
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", type=Path, nargs="+")
     parser.add_argument("--dropout", type=float, default=0.0)
+    parser.add_argument("--guard", action="store_true")
+    parser.add_argument("--peak", action="store_true")
+    parser.add_argument("--seed", type=int, default=261222)
+    parser.add_argument("--noise", choices=["clean", "burst", "spike"], default="clean")
     args = parser.parse_args()
+    if args.dropout and args.noise != "clean":
+        parser.error("choose either independent dropout or a noise model")
     if not 0 <= args.dropout <= 1:
         parser.error("dropout must be a probability")
     for path in args.inputs:
-        print(json.dumps({str(path): replay(path, args.dropout)}), flush=True)
+        print(
+            json.dumps(
+                {
+                    str(path): replay(
+                        path,
+                        args.dropout,
+                        seed=args.seed,
+                        noise=args.noise,
+                        guard=args.guard,
+                        peak=args.peak,
+                    )
+                }
+            ),
+            flush=True,
+        )

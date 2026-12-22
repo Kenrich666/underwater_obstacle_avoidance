@@ -6,6 +6,15 @@ ROS Noetic / Gazebo Classic 的水下避障算法开发包。仿真环境包含�
 
 ## 定深二维自主避障
 
+[阶段 7 实测与复现](docs/phases/phase_07_decisions.md)包含两组新场景、成串漏检、虚警和成对闭环对照。研究版 ROS 入口默认启用可疑自由证据筛选 `guard_returns:=true` 和分支受阻补扫 `recover_branch:=true`。同时关闭这两项并保持 `clear_after:=1 near_peak:=false` 可回到阶段 6。批量实验脚本默认保留旧设置以复现历史结果。
+
+多分支叉路中，NPS 近距离宽回波可能导致误停车。以下命令额外启用实验性近场修正，并打开 RViz。另一个门后绕行场景可用 `scene:=study_turn`。
+
+```bash
+source ~/uuv/devel/setup.bash
+roslaunch underwater_obstacle_avoidance obstacle_avoidance.launch autonomous:=true gui:=false scene:=study_fork near_peak:=true
+```
+
 本分支的[同源回放与独立测试](docs/phases/phase_06_experiments.md)使用修正采集时间的 NPS 插件。研究版默认 `clear_after:=1`，可用 `clear_after:=3` 试验连续反证。旧工作区若已应用方向补丁，只需补充点云时间戳补丁并重新构建。
 
 使用 `scene:=endurance` 进行 [180 米长距离连续自主避障](docs/phases/phase_05_navigation.md#长距离连续避障)，全程只指定一个终点。

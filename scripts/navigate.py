@@ -33,8 +33,13 @@ class Navigator:
         self.clear_after = rospy.get_param("~clear_after", 1)
         if self.clear_after not in (1, 2, 3):
             raise ValueError("clear_after must be 1, 2 or 3")
-        self.research = BranchPlanner() if self.planner == "hierarchical" else None
-        self.grid = Survey(self.depth, clear_after=self.clear_after) if self.research else CourseMap()
+        self.near_peak = rospy.get_param("~near_peak", False)
+        self.guard_returns = rospy.get_param("~guard_returns", True)
+        self.recover_branch = rospy.get_param("~recover_branch", True)
+        self.research = (
+            BranchPlanner(recover=self.recover_branch) if self.planner == "hierarchical" else None
+        )
+        self.grid = self.new_survey() if self.research else CourseMap()
         self.goal = self.odom = self.ping = None
         self.last_ping = self.last_plan = -math.inf
         self.sonar_heading = 0.0
@@ -59,6 +64,14 @@ class Navigator:
         rospy.Subscriber("/phase0_input_monitor/goal", Phase0Goal, self.on_goal)
         rospy.Subscriber("/phase0_input_monitor/cancel", String, self.cancel)
         rospy.on_shutdown(lambda: self.cmd.publish(Twist()))
+
+    def new_survey(self):
+        return Survey(
+            self.depth,
+            clear_after=self.clear_after,
+            guard_returns=self.guard_returns,
+            near_peak=self.near_peak,
+        )
 
     def publish_plan(self):
         if self.plan_pub.get_num_connections():
@@ -205,8 +218,8 @@ class Navigator:
             goal, odom = self.goal, self.odom
             if self.research and self.last_ping > now:
                 # Never carry geometry or a cached command across a world reset.
-                self.grid = Survey(self.depth, clear_after=self.clear_after)
-                self.research = BranchPlanner()
+                self.grid = self.new_survey()
+                self.research = BranchPlanner(recover=self.recover_branch)
                 self.last_ping = self.last_plan = -math.inf
                 self.stable = None
             if previous != goal:
@@ -214,7 +227,7 @@ class Navigator:
                 self.last_plan = -math.inf
                 previous = goal
                 if self.research:
-                    self.research = BranchPlanner()
+                    self.research = BranchPlanner(recover=self.recover_branch)
             if not goal:
                 mode = "IDLE"
             elif not self.cmd.get_num_connections():
@@ -253,6 +266,10 @@ class Navigator:
                     mode=mode,
                     planner=self.planner,
                     clear_after=self.clear_after if self.research else None,
+                    recover_branch=self.recover_branch if self.research else None,
+                    guard_returns=self.guard_returns if self.research else None,
+                    near_peak=self.near_peak if self.research else None,
+                    withheld=self.grid.guarded if self.research else None,
                     decision=self.research.report if self.research else None,
                     position=s["position"],
                     yaw=s["yaw"],

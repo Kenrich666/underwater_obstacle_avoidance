@@ -86,7 +86,7 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(scores["f1"], 0.4)
 
     def test_holdout_clear_spawn(self):
-        for name in ("study_bend", "study_pair"):
+        for name in ("study_bend", "study_pair", "study_fork", "study_turn"):
             ranges = ray_ranges(list(walls(name)), [40, -10], np.array([[-1.0, 0]]))
             self.assertGreater(ranges[0], 2.35)
 
@@ -122,3 +122,62 @@ class StudyTests(unittest.TestCase):
                 grid.core.update(0.2 * i, FrameEvidence(blank, mask, None, {}), np.zeros(2))
                 state = grid.core.evaluate(0.2 * i, np.zeros(2))
                 self.assertEqual(state["R"][80, 100] >= 0.55, i < n)
+
+    def test_guard_holds_recent_wall_but_keeps_new_hit_and_expires(self):
+        grid = Survey(-76, guard_returns=True)
+        grid.move([0, 0])
+        wall = np.zeros_like(grid.hits)
+        wall[80:84, 100] = True
+        blank = np.zeros_like(wall)
+        grid.fuse(0, FrameEvidence(wall, blank, None, {}), [0, 0])
+        grid.move([3, 0])
+        wall = np.roll(wall, -12, axis=1)
+        single = np.zeros_like(wall)
+        single[75, 91] = True
+        obs = FrameEvidence(single, wall, None, {})
+        for t in [0.2, 0.4, 0.6]:
+            self.assertFalse(grid.fuse(t, obs, [3, 0]).free.any())
+        self.assertEqual(grid.guarded, 3)
+        self.assertEqual(obs.free.sum(), 4)
+        self.assertTrue((grid.core.s[wall | single] > 0.55).all())
+        self.assertFalse(grid.core.f[wall].any())
+        self.assertTrue((grid.core.o[wall] < 0.865).all())
+        grid.fuse(2.0, obs, [3, 0])
+        self.assertTrue((grid.core.f[wall] >= 0.5).all())
+
+    def test_guard_does_not_lock_empty_start_or_isolated_echo(self):
+        grid = Survey(-76, guard_returns=True)
+        xy = np.zeros(2)
+        frame = ping([], xy, 0)
+        grid.observe(0, xy, *frame)
+        self.assertGreater(grid.core.f[80, 105], 0.5)
+        frame[0][200, 256] = 80
+        grid.observe(0.2, xy, *frame)
+        self.assertTrue(grid.hits.any())
+        grid.observe(0.4, xy, *ping([], xy, 0))
+        self.assertFalse(grid.hits.any())
+        self.assertEqual(grid.guarded, 0)
+
+    def test_near_peak_preserves_free_ray_cut_and_narrow_hits(self):
+        xy = np.zeros(2)
+        frame = ping([], xy, 0)
+        frame[0][15:36, 256] = 60
+        frame[0][34, 256] = 255
+        frame[0][18, 180] = 70
+        raw = sonar_hits(*frame)
+        corrected = sonar_hits(*frame, near_peak=True)
+        np.testing.assert_array_equal(raw[0], corrected[0])
+        self.assertAlmostEqual(np.linalg.norm(corrected[1] - frame[3][:2]), 0.85)
+        before = Survey(-76).project(xy, *frame)
+        after = Survey(-76, near_peak=True).project(xy, *frame)
+        self.assertFalse((after.free & ~before.free).any())
+        self.assertFalse((after.free & after.hit).any())
+
+    def test_offset_gate_recovery(self):
+        from ideal_navigation import trial
+
+        result = trial("funnel", "candidate", yaw=3.1, shift=-0.795)
+        self.assertEqual(result["status"], "reached")
+        self.assertGreater(result["rescans"], 0)
+        self.assertGreater(result["gap"], Survey.radius)
+        self.assertLess(result["modes"]["TURN"], 100)

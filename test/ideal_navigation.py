@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 
 from layouts import NAMES, LIMIT, distances, walls
 from sonar_truth import ray_ranges
+from replay_maps import spike
 from uoa_core.branch_planner import BranchPlanner
 from uoa_core.navigation import CourseMap, follow, sonar_hits, wrap
 from uoa_core.research_map import Survey
@@ -67,17 +68,22 @@ def local_reference(method, xy, yaw, v, w, obstacles):
     return u[i], rate[i], "DWA"
 
 
-def trial(scene, method, boxes=None, *, yaw=3.2, shift=0.0):
+def trial(scene, method, boxes=None, *, yaw=3.2, shift=0.0, spike_seed=None):
+    rng = np.random.RandomState(spike_seed) if spike_seed is not None else None
+    rescans = 0
     if boxes is None:
         boxes = [box + [0, shift] for box in walls(scene)]
     initial_yaw = yaw
     xy, v, w = np.array([40.0, -10.0]), 0.0, 0.0
     modes = Counter()
-    survey = Survey(-76)
+    survey = Survey(-76, guard_returns=method in ("candidate", "shared_astar"))
     planner = BranchPlanner(
-        max_branches=1 if method == "one_branch" else 4, enable_scan=method != "no_scan"
+        recover=method in ("recover", "candidate"),
+        max_branches=1 if method == "one_branch" else 4,
+        enable_scan=method != "no_scan",
     )
-    baseline = CourseMap() if method == "baseline" else None
+    baseline = CourseMap() if method in ("baseline", "shared_astar") else None
+    previous_risks = None
     length, closest = 0.0, math.inf
     for k in range(int(LIMIT / DT) + 1):
         now = DT * k
@@ -87,20 +93,30 @@ def trial(scene, method, boxes=None, *, yaw=3.2, shift=0.0):
         if closest <= survey.radius or error <= 0.6 or now >= LIMIT:
             break
         frame = ping(boxes, xy, yaw)
+        if rng is not None:
+            frame = (spike(frame[0], frame[1], rng), *frame[1:])
+        if method != "baseline":
+            survey.observe(now, xy, *frame)
+        if method in ("apf", "dwa", "shared_astar"):
+            state = survey.core.evaluate(now, xy)
+            points = survey.coordinates((state["P"] >= 0.7) | (state["R"] >= 0.55))
         if baseline is not None:
-            baseline.observe(sonar_hits(*frame))
+            if method == "baseline":
+                baseline.observe(sonar_hits(*frame))
+            elif not np.array_equal(previous_risks, points):
+                # Rebuild from current risks so expired evidence also leaves A*.
+                baseline = CourseMap()
+                baseline.observe(points)
+                previous_risks = points
             route = baseline.route(xy, GOAL)
             u, rate, mode = (
                 follow(baseline, route, xy, yaw, v, yaw, 0.95) if route else (0.0, 0.0, "NO_ROUTE")
             )
+        elif method in ("apf", "dwa"):
+            u, rate, mode = local_reference(method, xy, yaw, v, w, points)
         else:
-            survey.observe(now, xy, *frame)
-            if method in ("apf", "dwa"):
-                state = survey.core.evaluate(now, xy)
-                points = survey.coordinates((state["P"] >= 0.7) | (state["R"] >= 0.55))
-                u, rate, mode = local_reference(method, xy, yaw, v, w, points)
-            else:
-                u, rate, mode = planner.decide(survey, now, xy, GOAL, yaw, v, w, 0.95)
+            u, rate, mode = planner.decide(survey, now, xy, GOAL, yaw, v, w, 0.95)
+            rescans += int(mode == "SCAN" and planner.report.get("reason") == "RESCAN_FLANK")
         modes[mode] += 1
         v += np.clip(u - v, -1.1 * DT, 1.1 * DT)
         w += np.clip(rate - w, -1.6 * DT, 1.6 * DT)
@@ -118,22 +134,38 @@ def trial(scene, method, boxes=None, *, yaw=3.2, shift=0.0):
         error=round(error, 3),
         length=round(length, 3),
         modes=modes,
+        spike_seed=spike_seed,
+        rescans=rescans,
+        withheld=survey.guarded,
         gap=round(closest, 3) if boxes else None,
     )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scenes", nargs="+", choices=list(NAMES), default=["gate", "funnel"])
-    parser.add_argument("--methods", nargs="+", choices=METHODS, default=METHODS)
+    parser.add_argument(
+        "--scenes",
+        nargs="+",
+        choices=list(NAMES) + ["study_fork", "study_turn", "study_pair", "study_bend"],
+        default=["gate", "funnel"],
+    )
+    parser.add_argument(
+        "--methods",
+        nargs="+",
+        choices=METHODS + ["recover", "candidate", "shared_astar"],
+        default=METHODS,
+    )
     parser.add_argument(
         "--perturb",
         type=int,
         default=0,
         help="paired geometry and initial heading perturbations per scene",
     )
+    parser.add_argument("--seed", type=int, default=261222)
+    parser.add_argument("--spike", action="store_true")
     args = parser.parse_args()
-    rng = np.random.RandomState(261222)
+    rng = np.random.RandomState(args.seed)
+    index = 0
     for scene in args.scenes:
         conditions = (
             [(3.2, 0.0)]
@@ -144,5 +176,17 @@ if __name__ == "__main__":
             ]
         )
         for yaw, shift in conditions:
+            index += 1
             for method in args.methods:
-                print(json.dumps(trial(scene, method, yaw=yaw, shift=shift)), flush=True)
+                print(
+                    json.dumps(
+                        trial(
+                            scene,
+                            method,
+                            yaw=yaw,
+                            shift=shift,
+                            spike_seed=args.seed + index if args.spike else None,
+                        )
+                    ),
+                    flush=True,
+                )

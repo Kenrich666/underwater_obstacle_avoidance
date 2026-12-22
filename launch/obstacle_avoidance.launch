@@ -23,6 +23,9 @@
     <arg name="yaw" value="$(arg yaw)" />
   </include>
 
+  <arg name="guard_returns" default="true" />
+  <arg name="near_peak" default="false" />
+  <arg name="recover_branch" default="true" />
   <arg name="clear_after" default="1" />
   <arg name="planner" default="hierarchical" />
   <arg name="autonomous" default="false" />
@@ -32,6 +35,9 @@
   <arg name="goal_x" default="$(eval -57 if arg('scene') == 'obstacle_course' else (-140 if arg('scene') == 'endurance' else 8))" />
   <arg name="goal_y" default="$(eval -28 if arg('scene') == 'obstacle_course' else -10)" />
   <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch">
+    <arg name="guard_returns" value="$(arg guard_returns)" />
+    <arg name="near_peak" value="$(arg near_peak)" />
+    <arg name="recover_branch" value="$(arg recover_branch)" />
     <arg name="clear_after" value="$(arg clear_after)" />
     <arg name="planner" value="$(arg planner)" />
     <arg name="rviz" value="$(arg rviz)" />
