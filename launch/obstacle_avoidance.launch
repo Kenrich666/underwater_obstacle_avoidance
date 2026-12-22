@@ -23,6 +23,7 @@
     <arg name="yaw" value="$(arg yaw)" />
   </include>
 
+  <arg name="clear_after" default="1" />
   <arg name="planner" default="hierarchical" />
   <arg name="autonomous" default="false" />
   <arg name="rviz" default="$(arg autonomous)" />
@@ -31,6 +32,7 @@
   <arg name="goal_x" default="$(eval -57 if arg('scene') == 'obstacle_course' else (-140 if arg('scene') == 'endurance' else 8))" />
   <arg name="goal_y" default="$(eval -28 if arg('scene') == 'obstacle_course' else -10)" />
   <include file="$(find underwater_obstacle_avoidance)/launch/algorithm.launch">
+    <arg name="clear_after" value="$(arg clear_after)" />
     <arg name="planner" value="$(arg planner)" />
     <arg name="rviz" value="$(arg rviz)" />
     <arg name="autonomous" value="$(eval arg('autonomous') and not arg('use_ned_frame') and arg('controller_on'))" />

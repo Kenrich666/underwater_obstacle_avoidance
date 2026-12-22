@@ -6,6 +6,8 @@ ROS Noetic / Gazebo Classic 的水下避障算法开发包。仿真环境包含�
 
 ## 定深二维自主避障
 
+本分支的[同源回放与独立测试](docs/phases/phase_06_experiments.md)使用修正采集时间的 NPS 插件。研究版默认 `clear_after:=1`，可用 `clear_after:=3` 试验连续反证。旧工作区若已应用方向补丁，只需补充点云时间戳补丁并重新构建。
+
 使用 `scene:=endurance` 进行 [180 米长距离连续自主避障](docs/phases/phase_05_navigation.md#长距离连续避障)，全程只指定一个终点。
 
 通过 `scene:=funnel` 等参数选择测试场景，见[八种布局的启动方法、航迹与实测结果](docs/phases/phase_05_navigation.md#多场景测试)。
@@ -81,6 +83,8 @@ vcs import src < src/underwater_obstacle_avoidance/dependencies.repos
 
 # 在新导入的固定版本上执行一次，防止方向数据跨帧累积
 git -C src/nps_uw_multibeam_sonar apply ../underwater_obstacle_avoidance/patches/nps-ray-directions.patch
+# 用生成该图像的点云时间戳对齐 TF
+git -C src/nps_uw_multibeam_sonar apply ../underwater_obstacle_avoidance/patches/nps-cloud-stamp.patch
 
 # 仅首次配置 rosdep 时执行；如果已经初始化则跳过
 sudo rosdep init

@@ -1,4 +1,5 @@
 <launch>
+  <arg name="clear_after" default="1" />
   <arg name="planner" default="hierarchical" />
   <arg name="autonomous" default="false" />
   <arg name="rviz" default="$(arg autonomous)" />
@@ -6,6 +7,7 @@
   <arg name="cruise" default="0.95" />
   <node if="$(arg autonomous)" pkg="underwater_obstacle_avoidance" type="navigate.py"
         name="navigator" output="screen" required="true">
+    <param name="clear_after" value="$(arg clear_after)" type="int" />
     <param name="planner" value="$(arg planner)" />
     <param name="depth" value="$(arg depth)" type="double" />
     <param name="cruise" value="$(arg cruise)" type="double" />

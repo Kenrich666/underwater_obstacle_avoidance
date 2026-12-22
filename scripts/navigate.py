@@ -30,8 +30,11 @@ class Navigator:
         self.planner = rospy.get_param("~planner", "hierarchical")
         if self.planner not in ("hierarchical", "baseline"):
             raise ValueError("Unknown planner")
+        self.clear_after = rospy.get_param("~clear_after", 1)
+        if self.clear_after not in (1, 2, 3):
+            raise ValueError("clear_after must be 1, 2 or 3")
         self.research = BranchPlanner() if self.planner == "hierarchical" else None
-        self.grid = Survey(self.depth) if self.research else CourseMap()
+        self.grid = Survey(self.depth, clear_after=self.clear_after) if self.research else CourseMap()
         self.goal = self.odom = self.ping = None
         self.last_ping = self.last_plan = -math.inf
         self.sonar_heading = 0.0
@@ -202,7 +205,7 @@ class Navigator:
             goal, odom = self.goal, self.odom
             if self.research and self.last_ping > now:
                 # Never carry geometry or a cached command across a world reset.
-                self.grid = Survey(self.depth)
+                self.grid = Survey(self.depth, clear_after=self.clear_after)
                 self.research = BranchPlanner()
                 self.last_ping = self.last_plan = -math.inf
                 self.stable = None
@@ -249,6 +252,7 @@ class Navigator:
                     time=now,
                     mode=mode,
                     planner=self.planner,
+                    clear_after=self.clear_after if self.research else None,
                     decision=self.research.report if self.research else None,
                     position=s["position"],
                     yaw=s["yaw"],

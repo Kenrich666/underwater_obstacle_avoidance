@@ -7,10 +7,13 @@ import numpy as np
 class EvidenceMap:
     """Use the design's section 13 reference gains and thresholds."""
 
-    def __init__(self, grid, ping_interval, radius, *, observation_lifetime=None):
+    def __init__(self, grid, ping_interval, radius, *, observation_lifetime=None, clear_after=1):
         if not (math.isfinite(ping_interval) and ping_interval > 0 and
                 math.isfinite(radius) and radius >= 2 * grid.step):
             raise ValueError('INVALID_MAP_SCALE')
+        if clear_after not in (1, 2, 3):
+            raise ValueError("INVALID_CLEAR_COUNT")
+        self.clear_after = clear_after
         self.grid = grid
         self.ts = ping_interval
         self.radius = radius
@@ -52,12 +55,17 @@ class EvidenceMap:
         exposure = 1. if self.stamp is None else min(1., (time - self.stamp) / self.ts)
         observed = free | hit
         o[observed] += (1-o[observed]) * -math.expm1(-2*exposure)
-        f[hit] *= math.exp(-3*exposure)
-        f[free] += (1-f[free]) * -math.expm1(-exposure)
+        # Keep a recent hit through isolated missing returns. Count independent
+        # free observations, but delay their effect on S, F and C together.
         counter = free & ((s >= .4) | (self.p >= .7))
         self.counter[hit | (time - self.last_counter > 2*self.ts)] = 0
         self.counter[counter] = np.minimum(3, self.counter[counter]+1)
         self.last_counter[counter] = time
+        if self.clear_after > 1:
+            free = free & ~(counter & (self.counter < self.clear_after))
+        f[hit] *= math.exp(-3*exposure)
+        f[free] += (1-f[free]) * -math.expm1(-exposure)
+        counter &= free
         c[hit] = 0.
         c[counter] += (1-c[counter]) * -math.expm1(-exposure)
         clear = free & (time >= self.last_hit + .5*self.ts)

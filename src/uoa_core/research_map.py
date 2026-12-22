@@ -13,7 +13,8 @@ class Survey:
     size = 161
     radius = 1.52
 
-    def __init__(self, depth):
+    def __init__(self, depth, *, clear_after=1):
+        self.clear_after = clear_after
         self.depth = depth
         self.core = None
         self.hits = np.zeros((self.size, self.size), bool)
@@ -37,7 +38,8 @@ class Survey:
         x, y = center - self.step * self.size / 2
         grid = Grid(x, y, self.step, self.size, self.size, self.depth - 0.8, self.depth + 0.8)
         if self.core is None:
-            self.core = EvidenceMap(grid, 0.19, self.radius, observation_lifetime=180.0)
+            self.core = EvidenceMap(grid, 0.19, self.radius, observation_lifetime=180.0,
+                                    clear_after=self.clear_after)
             # Explicit spawn assumption for the blind ring at the transducer.
             prior = np.hypot(self.axis[:, None], self.axis[None, :]) <= 2.35
             self.core.f[prior] = self.core.o[prior] = 1.0
@@ -70,6 +72,14 @@ class Survey:
     def observe(self, stamp, xy, image, ranges, angles, origin, rot):
         if self.core is not None and self.core.stamp is not None and stamp - self.core.stamp < 0.15:
             return False
+        observation = self.project(xy, image, ranges, angles, origin, rot)
+        self.core.update(stamp, observation, origin[:2])
+        self.hits = (self.core.p >= 0.7) | (self.core.s >= 0.4)
+        self.accepted += 1
+        return True
+
+    def project(self, xy, image, ranges, angles, origin, rot):
+        """Align the window and return the same binary inputs for each fusion rule."""
         points = sonar_hits(image, ranges, angles, origin, rot)
         if (
             not np.isfinite(origin).all()
@@ -104,7 +114,4 @@ class Survey:
             & (r < end - 0.15)
             & ~hit
         )
-        self.core.update(stamp, FrameEvidence(hit, free, None, {}), origin[:2])
-        self.hits = (self.core.p >= 0.7) | (self.core.s >= 0.4)
-        self.accepted += 1
-        return True
+        return FrameEvidence(hit, free, None, {})

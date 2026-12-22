@@ -1,0 +1,37 @@
+--- a/src/gazebo_multibeam_sonar_ray_based.cpp
++++ b/src/gazebo_multibeam_sonar_ray_based.cpp
+@@ -388,18 +388,8 @@
+     unsigned int _width, unsigned int _height,
+     unsigned int _depth, const std::string &_format)
+ {
+-  this->sensor_update_time_ = this->parentSensor->LastMeasurementTime();
+-  if (this->parentSensor->IsActive())
+-  {
+-    if (this->sonar_image_connect_count_ > 0
+-        && this->point_cloud_image_.size().width != 0 )
+-      this->ComputeSonarImage();
+-  }
+-  else
+-  {
+-    if (this->sonar_image_connect_count_ > 0)
+-      this->parentSensor->SetActive(true);
+-  }
++  if (!this->parentSensor->IsActive() && this->sonar_image_connect_count_ > 0)
++    this->parentSensor->SetActive(true);
+ }
+ 
+ /////////////////////////////////////////////////
+@@ -728,7 +718,13 @@
+     if (this->point_cloud_connect_count_ > 0)
+       this->point_cloud_pub_.publish(this->point_cloud_msg_);
+ 
++  // The GPU laser callback can precede delivery of its ROS point cloud.
++  // Process each received cloud once on the serial point-cloud queue.
++  this->sensor_update_time_.sec = _msg->header.stamp.sec;
++  this->sensor_update_time_.nsec = _msg->header.stamp.nsec;
+   this->lock_.unlock();
++  if (this->sonar_image_connect_count_ > 0)
++    this->ComputeSonarImage();
+ }
+ 
+ /////////////////////////////////////////////////

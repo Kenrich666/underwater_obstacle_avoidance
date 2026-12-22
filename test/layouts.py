@@ -24,8 +24,20 @@ def walls(scene):
         yield pose[:2] + size[:2] / 2 * np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
 
 
-def summarize(rows, polygons):
+def mission_start(rows):
+    # The controller may briefly TRACK or SCAN before PID initialization.
+    # Ignore only the startup depth recovery. Later depth corrections count.
     first = next(i for i, r in enumerate(rows) if r["mode"] in ("SCAN", "TRACK", "TURN"))
+    for j in range(first+1, len(rows)):
+        if rows[j].get("time", j) - rows[first].get("time", first) >= 5:
+            break
+        if rows[j]["mode"] == "DEPTH":
+            return next(i for i in range(j+1, len(rows)) if rows[i]["mode"] in ("SCAN", "TRACK", "TURN"))
+    return first
+
+
+def summarize(rows, polygons):
+    first = mission_start(rows)
     run = rows[first:]
     seconds = np.array([r["time"] for r in run]) - run[0]["time"]
     if np.any(np.diff(seconds) <= 0) or any(r["target"] != [8, -10] for r in run):

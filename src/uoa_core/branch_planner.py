@@ -201,7 +201,9 @@ def scan_view(xy, yaw, path, unknown):
 
 
 class BranchPlanner:
-    def __init__(self):
+    def __init__(self, *, max_branches=4, enable_scan=True):
+        self.max_branches = max_branches
+        self.enable_scan = enable_scan
         self.path = []
         self.candidates = []
         self.report = {}
@@ -280,7 +282,7 @@ class BranchPlanner:
         if scanning:
             return scanning
         options = []
-        choices = branches(survey, state, xy, np.array(goal))
+        choices = branches(survey, state, xy, np.array(goal))[:self.max_branches]
         for rank, b in enumerate(choices):
             centers, radii, length, limit = channel(survey, b["path"], unsafe)
             self.candidates.append((b["path"], centers, radii))
@@ -337,7 +339,7 @@ class BranchPlanner:
             options.append((costs[k], rank, *controls[k], "TRACK", b))
         # A newly discovered gap in coverage should trigger observation before
         # we abandon the approach and turn back through a distant entrance.
-        if choices and self.trials < 5:
+        if self.enable_scan and choices and self.trials < 5:
             primary = self.report["branches"][0]
             short = primary["cut"] == "UNKNOWN" and primary["length"] < 1.1
             forward = any(
